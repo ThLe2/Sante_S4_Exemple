@@ -1,5 +1,9 @@
 <!DOCTYPE html>
-<html lang="fr"><head><meta charset="utf-8">
+<html lang="fr"><head>
+<script>/* TMK — suivi des chargements, pour restaurer les saisies une fois les paramètres lus */
+(function(){try{var f=window.fetch;if(!f)return;window.__tmkPending=0;window.fetch=function(){window.__tmkPending++;var p=f.apply(this,arguments);var d=function(){setTimeout(function(){window.__tmkPending--;},50);};p.then(d,d);return p;};}catch(e){}})();
+</script>
+<meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Les bases, les taux et les secteurs d'exercice</title>
 <style>
@@ -304,5 +308,72 @@ function calcul(){
 champs();
 calcul();
 lireBase();
+</script>
+<script>/* TMK — conservation des saisies de l'outil (localStorage) */
+(function(){
+  var CLE="tmk_saisies:"+location.pathname, pret=false, minuterie=null;
+  function lireStock(){try{return JSON.parse(localStorage.getItem(CLE)||"null");}catch(e){return null;}}
+  function ecrire(o){try{localStorage.setItem(CLE,JSON.stringify(o));}catch(e){}}
+  function cleChamp(el,i){
+    if(el.id) return "#"+el.id;
+    var d=[];for(var k in el.dataset){d.push(k+"="+el.dataset[k]);}
+    if(d.length) return el.tagName+"["+d.join(",")+"]";
+    return el.tagName+":"+(el.name||el.className)+":"+i;
+  }
+  function sigBouton(b){
+    var c=b.parentElement&&b.parentElement.closest("[id]");
+    var d=[];for(var k in b.dataset){d.push(k+"="+b.dataset[k]);}
+    return {g:c?c.id:"",d:d.join(",")};
+  }
+  function champs(){return Array.prototype.slice.call(document.querySelectorAll("input,select,textarea")).filter(function(el){return el.type!=="button"&&el.type!=="submit"&&el.type!=="file"&&el.type!=="password";});}
+  function boutonsOn(){return Array.prototype.slice.call(document.querySelectorAll("button.on")).filter(function(b){return Object.keys(b.dataset).length>0;});}
+  function sauver(){
+    if(!pret) return;
+    var o={v:1,champs:{},boutons:[]};
+    champs().forEach(function(el,i){var k=cleChamp(el,i);o.champs[k]=(el.type==="checkbox"||el.type==="radio")?{c:el.checked}:{v:el.value};});
+    boutonsOn().forEach(function(b){o.boutons.push(sigBouton(b));});
+    ecrire(o);
+  }
+  function planifier(){clearTimeout(minuterie);minuterie=setTimeout(sauver,300);}
+  function trouverBouton(s){
+    var groupe=s.g?document.getElementById(s.g):document;if(!groupe) return null;
+    var bs=groupe.querySelectorAll("button");
+    for(var i=0;i<bs.length;i++){var b=bs[i];var d=[];for(var k in b.dataset){d.push(k+"="+b.dataset[k]);}if(d.join(",")===s.d) return b;}
+    return null;
+  }
+  function restaurer(o){
+    try{
+      (o.boutons||[]).forEach(function(s){var b=trouverBouton(s);if(b&&!b.classList.contains("on")) b.click();});
+      champs().forEach(function(el,i){
+        var s=o.champs[cleChamp(el,i)];if(!s) return;
+        if("c" in s){if(el.checked!==s.c){el.checked=s.c;el.dispatchEvent(new Event("change",{bubbles:true}));}}
+        else if(el.value!==s.v){el.value=s.v;el.dispatchEvent(new Event("input",{bubbles:true}));el.dispatchEvent(new Event("change",{bubbles:true}));}
+      });
+    }catch(e){}
+  }
+  function ajouterBouton(){
+    try{
+      var b=document.createElement("button");b.type="button";b.textContent="Effacer mes saisies";
+      b.setAttribute("style","position:fixed;right:14px;bottom:14px;z-index:9999;padding:7px 12px;border-radius:8px;border:1px solid #b9a7c2;background:#fff;color:#5b2a6e;font:600 13px/1.2 system-ui,sans-serif;cursor:pointer;box-shadow:0 2px 6px rgba(0,0,0,.12)");
+      b.addEventListener("click",function(ev){ev.stopPropagation();try{localStorage.removeItem(CLE);}catch(e){}pret=false;location.reload();});
+      document.body.appendChild(b);
+    }catch(e){}
+  }
+  function demarrer(){
+    ajouterBouton();
+    var o=lireStock(), essais=0, calme=0;
+    (function attendre(){
+      essais++;
+      if((window.__tmkPending||0)>0 && essais<40){calme=0;return setTimeout(attendre,150);}
+      if(++calme<3 && essais<40) return setTimeout(attendre,150);
+      if(o) restaurer(o);
+      setTimeout(function(){pret=true;sauver();},200);
+    })();
+    ["input","change"].forEach(function(t){document.addEventListener(t,planifier,true);});
+    document.addEventListener("click",function(){setTimeout(planifier,0);},false);
+    window.addEventListener("pagehide",sauver);
+  }
+  if(document.readyState==="complete") demarrer(); else window.addEventListener("load",demarrer);
+})();
 </script>
 </body></html>
